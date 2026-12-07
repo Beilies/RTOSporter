@@ -25,7 +25,7 @@ RTOSporter.exe.config 为随程序提供的显示配置，移动软件时请与 
 • 在 FreeRTOS 生成 freertos.cmake，自动在根 CMakeLists.txt 末尾接入。
 • 为标准 STM32 模板处理 SVC、PendSV 和 SysTick 中断。
 • 保留 HAL 系统节拍计时；检测到标准定时器时基文件时，不再从 SysTick 增加 HAL 时间。
-• 将原配置、中断文件、CMake 文件和旧 FreeRTOS 目录备份到工程的“FreeRTOS移植备份”。
+• 将原配置、根 CMake 文件和旧 FreeRTOS 目录备份到工程的“FreeRTOS移植备份”。
 • 再次运行会重建 FreeRTOS 输出目录，清除上次遗留的定时器文件或架构文件。
 
 默认配置
@@ -38,22 +38,28 @@ F407VET6/ZGT6：32KB 堆，开启软件定时器。
 工程接入说明
 ------------
 适配已有 arm-none-eabi-gcc 工具链、芯片启动文件和链接脚本的原生 STM32 CMake 工程。
-工具完成内核移植与构建接入；任务内容、任务创建和调度器启动由你的应用决定，不自动改写 main.c。
+默认在 main.c 的 USER CODE 区自动接入 128 字栈的示例任务并启动调度器，可在高级配置关闭。已有调度器代码时请关闭该选项。重复运行不重复插入，关闭选项会清除工具插入的代码块。
 单目标标准 CubeMX CMake 工程可直接自动接入。自定义多目标工程需在 include 前设置 FREERTOS_TARGET。
 已通过其他方式接入 RTOS 的工程，需要先整理旧的源文件引用，避免重复编译。
 工具沿用工程的 CPU 和浮点参数，CM4F 项目需已正确配置浮点单元及一致的浮点 ABI。
 
 中断与 HAL 时基
 ---------------
-程序只自动替换空的 SVC、PendSV 处理函数，以及仅含 HAL_IncTick/HAL_SYSTICK_IRQHandler 的 SysTick 模板。
-检测到自定义中断逻辑会给出中文提示并停止，不擅自丢弃业务代码。
-服务调用与挂起切换直接由内核端口实现，SysTick 由 freertos_interrupts.c 桥接。
+采用编译期局部改名：仅对 stm32*_it.c 的三个模板函数添加宏，不修改源文件。
+SVC 与 PendSV 的实际入口由内核端口提供，SysTick 由 freertos_interrupts.c 桥接。
+不需要在 SysTick 用户代码区手动添加调用。HAL 毫秒计时和标准回调按当前工程自动选择。
+初次移植及后续 CMake 配置都会检查模板，有自定义逻辑则停止并给出提示。
 保持 NVIC_PRIORITYGROUP_4；调用中断安全任务接口的中断，其抢占优先级数值须 >= 5。
-建议通过 CubeMX 的 SYS → Timebase Source 将 HAL 时基改为一个空闲定时器。
+建议在 CubeMX 的 SYS → Timebase Source 将 HAL 时基改为一个空闲定时器。
 不要在中断中使用 HAL_Delay；任务中使用 vTaskDelay。
-若自行改过 HAL_InitTick、HAL_SetTickFreq 或时基文件命名，需要核对生成的中断桥接代码。
-极低的节拍频率需核对 CPU 时钟/节拍频率不超过 SysTick 24 位计数器的容量。
-CubeMX 再次生成工程后，可以重新运行本工具恢复接入。
+如自行修改 HAL_InitTick、HAL_SetTickFreq 或时基命名，需核对桥接配置。
+HAL 使用 SysTick 时强制每秒 1000 次节拍，HAL_IncTick 在调度器启动前后均执行；其他节拍频率需先改用定时器时基。切换 HAL 时基后请重新配置 CMake。
+旧版工程请用新版再移植一次，随后 CubeMX 常规再生成后直接构建即可。
+构建不运行自带恢复助手，不修改 CubeMX 文件，也不产生恢复备份；链接后使用 ARM 工具链的 nm 校验中断强符号，异常会使构建失败。
+生成的工程使用 CMake 3.18+，构建主机不再限定 Windows；图形移植工具仍在 Windows 使用。
+请关闭 CubeMX 自带的 FreeRTOS 中间件，避免重复接入内核。
+保持 CubeMX 的 Keep User Code when re-generating 开启；任务代码放入 main.c 的 USER CODE 区域。
+若手动删除了根 CMakeLists.txt 中的引入块或整个 FreeRTOS 目录，仍需重新运行本工具。
 
 恢复原工程
 ----------
@@ -67,3 +73,5 @@ CubeMX 再次生成工程后，可以重新运行本工具恢复接入。
 build.ps1 使用 Windows 自带的 C# 编译器生成独立程序，不下载依赖。
 tests/verify.ps1 需要现有的 CMake、Ninja 和 ARM 工具链，验证所有型号和定时器组合、重复运行、中断保护与回滚。
 验证使用真实 LTS 内核、最小 HAL 声明及可重定位链接检查，未代替真实开发板运行测试。
+
+如果中断源文件在 STATIC 归档中，工具会拒绝接入；支持 INTERFACE 和直接链接的 OBJECT 库，并检查最终中断符号。

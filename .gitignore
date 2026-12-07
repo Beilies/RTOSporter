@@ -1,0 +1,6 @@
+tests/*.exe
+tests/*.exe.config
+tests/generated*/
+tests/previous-build/
+tests/dpi-layout.txt
+*.porter-*.tmp

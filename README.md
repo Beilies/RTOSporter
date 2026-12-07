@@ -1,5 +1,7 @@
 # RTOSporter
 
+当前版本：**v0.0.3** · [更新日志](CHANGELOG.md)
+
 **面向 STM32 的 FreeRTOS LTS 图形化一键移植工具。**
 
 RTOSporter 为使用 VS Code、CMake 和 `arm-none-eabi-gcc` 的 STM32 开发者提供中文图形界面。选择 FreeRTOS 源码、工程文件夹和芯片型号后，工具会裁剪内核源码、生成配置文件并接入工程。
